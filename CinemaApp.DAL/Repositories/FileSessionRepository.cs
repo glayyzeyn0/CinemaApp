@@ -1,52 +1,25 @@
 ﻿using System.Globalization;
-using System.Text;
 using CinemaApp.DAL.Models;
 
 namespace CinemaApp.DAL.Repositories;
 
 public class FileSessionRepository : ISessionRepository
 {
-    private const string DateFormat = "yyyy-MM-dd HH:mm";
-    private readonly string _filePath;
+    private readonly string _filePath = FileStorageHelper.GetFilePath("sessions.txt");
 
-    public FileSessionRepository()
-    {
-        string folder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            "CinemaApp");
-        Directory.CreateDirectory(folder);
-        _filePath = Path.Combine(folder, "sessions.txt");
-    }
-
-    public List<Session> GetAll()
-    {
-        if (!File.Exists(_filePath))
-            return new List<Session>();
-
-        var result = new List<Session>();
-        foreach (var line in File.ReadAllLines(_filePath, Encoding.UTF8))
-        {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-            var parts = line.Split('|');
-            if (parts.Length < 5) continue;
-
-            result.Add(new Session
+    public List<Session> GetAll() =>
+        FileStorageHelper.ReadRows(_filePath, 5)
+            .Select(p => new Session
             {
-                Id = int.Parse(parts[0], CultureInfo.InvariantCulture),
-                MovieId = int.Parse(parts[1], CultureInfo.InvariantCulture),
-                Hall = int.Parse(parts[2], CultureInfo.InvariantCulture),
-                StartTime = DateTime.ParseExact(parts[3], DateFormat, CultureInfo.InvariantCulture),
-                Price = decimal.Parse(parts[4], CultureInfo.InvariantCulture)
-            });
-        }
+                Id = int.Parse(p[0], CultureInfo.InvariantCulture),
+                MovieId = int.Parse(p[1], CultureInfo.InvariantCulture),
+                Hall = int.Parse(p[2], CultureInfo.InvariantCulture),
+                StartTime = DateTime.ParseExact(p[3], FileStorageHelper.DateFormat, CultureInfo.InvariantCulture),
+                Price = decimal.Parse(p[4], CultureInfo.InvariantCulture)
+            })
+            .ToList();
 
-        return result;
-    }
-
-    public Session? GetById(int id)
-    {
-        return GetAll().FirstOrDefault(s => s.Id == id);
-    }
+    public Session? GetById(int id) => GetAll().FirstOrDefault(s => s.Id == id);
 
     public void Add(Session session)
     {
@@ -76,17 +49,14 @@ public class FileSessionRepository : ISessionRepository
         SaveAll(sessions);
     }
 
-    private void SaveAll(List<Session> sessions)
-    {
-        var lines = sessions.Select(s =>
+    private void SaveAll(List<Session> sessions) =>
+        FileStorageHelper.WriteLines(_filePath, sessions.Select(s =>
             string.Format(
                 CultureInfo.InvariantCulture,
                 "{0}|{1}|{2}|{3}|{4:F2}",
                 s.Id,
                 s.MovieId,
                 s.Hall,
-                s.StartTime.ToString(DateFormat, CultureInfo.InvariantCulture),
-                s.Price));
-        File.WriteAllLines(_filePath, lines, Encoding.UTF8);
-    }
+                s.StartTime.ToString(FileStorageHelper.DateFormat, CultureInfo.InvariantCulture),
+                s.Price)));
 }

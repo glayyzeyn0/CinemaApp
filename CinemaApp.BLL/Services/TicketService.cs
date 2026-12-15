@@ -1,5 +1,5 @@
-﻿using CinemaApp.BLL.Exceptions;
-using CinemaApp.BLL.DTOs;
+﻿using CinemaApp.BLL.DTOs;
+using CinemaApp.BLL.Exceptions;
 using CinemaApp.DAL.Models;
 using CinemaApp.DAL.Repositories;
 
@@ -21,7 +21,11 @@ public class TicketService
     public TicketDto? GetById(int id)
     {
         var ticket = _ticketRepo.GetById(id);
-        return ticket is null ? null : ToDto(ticket);
+        if (ticket is null) return null;
+
+        var session = _sessionRepo.GetById(ticket.SessionId);
+        var movie = session is null ? null : _movieRepo.GetById(session.MovieId);
+        return ToDto(ticket, session, movie);
     }
 
     public List<TicketDto> GetBySessionId(int sessionId)
@@ -30,10 +34,12 @@ public class TicketService
         if (session is null)
             throw new BusinessException($"{sessionId} nömrəli seans tapılmadı");
 
+        var movie = _movieRepo.GetById(session.MovieId);
+
         return _ticketRepo.GetBySessionId(sessionId)
             .OrderBy(t => t.Row)
             .ThenBy(t => t.Seat)
-            .Select(ToDto)
+            .Select(t => ToDto(t, session, movie))
             .ToList();
     }
 
@@ -47,27 +53,25 @@ public class TicketService
         if (movie is null)
             throw new BusinessException($"{session.MovieId} nömrəli film tapılmadı");
 
-        // Q11: Bilet yalnız başlamamış seansa satılır
         if (session.StartTime <= DateTime.Now)
             throw new BusinessException("Seans artıq başlayıb");
 
-        // Q12: Sıra 1-5, yer 1-8
         if (row < 1 || row > 5 || seat < 1 || seat > 8)
             throw new BusinessException("Sıra 1–5, yer 1–8 arasında olmalıdır");
 
-        // Q13: Satılmış yer ikinci dəfə satılmır
         bool seatTaken = _ticketRepo.GetBySessionId(sessionId)
             .Any(t => t.Row == row && t.Seat == seat);
         if (seatTaken)
             throw new BusinessException($"Sıra {row}, yer {seat} artıq satılıb");
 
-        // Q14: Müştərinin yaşı filmin yaş həddindən az ola bilməz
         if (customerAge < movie.AgeLimit)
             throw new BusinessException($"Bu film {movie.AgeLimit}+ yaş üçündür");
 
-        // Q15: Müştərinin adı boş olmamalıdır
         if (string.IsNullOrWhiteSpace(customerName))
             throw new BusinessException("Müştərinin adı boş ola bilməz");
+
+        if (customerName.Contains('|'))
+            throw new BusinessException("Müştərinin adında '|' simvolu ola bilməz");
 
         var ticket = new Ticket
         {
@@ -80,7 +84,7 @@ public class TicketService
         };
 
         _ticketRepo.Add(ticket);
-        return ToDto(ticket);
+        return ToDto(ticket, session, movie);
     }
 
     public TicketDto Refund(int ticketId)
@@ -93,32 +97,26 @@ public class TicketService
         if (session is null)
             throw new BusinessException($"{ticket.SessionId} nömrəli seans tapılmadı");
 
-        // Q16: Bilet yalnız seansa ən azı 60 dəqiqə qalanda qaytarıla bilər
         if ((session.StartTime - DateTime.Now).TotalMinutes < 60)
             throw new BusinessException("Seansa 60 dəqiqədən az qalıb, bilet qaytarıla bilməz");
 
-        var dto = ToDto(ticket);
+        var movie = _movieRepo.GetById(session.MovieId);
+        var dto = ToDto(ticket, session, movie);
         _ticketRepo.Delete(ticketId);
         return dto;
     }
 
-    private TicketDto ToDto(Ticket t)
+    private static TicketDto ToDto(Ticket t, Session? session, Movie? movie) => new()
     {
-        var session = _sessionRepo.GetById(t.SessionId);
-        var movie = session is null ? null : _movieRepo.GetById(session.MovieId);
-
-        return new TicketDto
-        {
-            Id = t.Id,
-            SessionId = t.SessionId,
-            MovieTitle = movie?.Title ?? "Naməlum film",
-            Hall = session?.Hall ?? 0,
-            SessionStartTime = session?.StartTime ?? DateTime.MinValue,
-            Row = t.Row,
-            Seat = t.Seat,
-            CustomerName = t.CustomerName,
-            Price = t.Price,
-            SoldAt = t.SoldAt
-        };
-    }
+        Id = t.Id,
+        SessionId = t.SessionId,
+        MovieTitle = movie?.Title ?? "Naməlum film",
+        Hall = session?.Hall ?? 0,
+        SessionStartTime = session?.StartTime ?? DateTime.MinValue,
+        Row = t.Row,
+        Seat = t.Seat,
+        CustomerName = t.CustomerName,
+        Price = t.Price,
+        SoldAt = t.SoldAt
+    };
 }

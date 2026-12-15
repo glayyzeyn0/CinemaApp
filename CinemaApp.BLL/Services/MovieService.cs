@@ -84,8 +84,11 @@ public class MovieService
         _movieRepo.Delete(id);
     }
 
+
     private void ValidateMovie(MovieDto dto, int? ignoreMovieId)
     {
+        if (dto.Title.Contains('|') || dto.Genre.Contains('|'))
+            throw new BusinessException("Film adı və janrda '|' simvolu ola bilməz");
         if (string.IsNullOrWhiteSpace(dto.Title))
             throw new BusinessException("Filmin adı boş ola bilməz");
 

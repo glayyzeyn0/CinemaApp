@@ -1,5 +1,5 @@
-﻿using CinemaApp.BLL.Exceptions;
-using CinemaApp.BLL.DTOs;
+﻿using CinemaApp.BLL.DTOs;
+using CinemaApp.BLL.Exceptions;
 using CinemaApp.DAL.Models;
 using CinemaApp.DAL.Repositories;
 
@@ -19,43 +19,38 @@ public class SessionService
         _ticketRepo = RepositoryFactory.CreateTicketRepository(storageType);
     }
 
-    public List<SessionDto> GetAll()
-    {
-        return _sessionRepo.GetAll()
-            .OrderBy(s => s.StartTime)
-            .Select(ToDto)
-            .ToList();
-    }
+    public List<SessionDto> GetAll() =>
+        MapSessions(_sessionRepo.GetAll().OrderBy(s => s.StartTime));
 
     public List<SessionDto> GetToday()
     {
         var today = DateTime.Today;
-        return _sessionRepo.GetAll()
+        return MapSessions(_sessionRepo.GetAll()
             .Where(s => s.StartTime.Date == today)
-            .OrderBy(s => s.StartTime)
-            .Select(ToDto)
-            .ToList();
+            .OrderBy(s => s.StartTime));
     }
 
     public SessionDto? GetById(int id)
     {
         var session = _sessionRepo.GetById(id);
-        return session is null ? null : ToDto(session);
+        if (session is null) return null;
+
+        var movie = _movieRepo.GetById(session.MovieId);
+        int soldCount = _ticketRepo.GetBySessionId(session.Id).Count;
+        return ToDto(session, movie, soldCount);
     }
 
     public void Add(SessionDto dto)
     {
         ValidateSession(dto, ignoreSessionId: null);
 
-        var session = new Session
+        _sessionRepo.Add(new Session
         {
             MovieId = dto.MovieId,
             Hall = dto.Hall,
             StartTime = dto.StartTime,
             Price = dto.Price
-        };
-
-        _sessionRepo.Add(session);
+        });
     }
 
     public void Update(SessionDto dto)
@@ -64,7 +59,6 @@ public class SessionService
         if (existing is null)
             throw new BusinessException($"{dto.Id} nömrəli seans tapılmadı");
 
-        // Q10: Bileti satılmış seansın filmi və ya zalı dəyişdirilə bilməz
         int soldCount = _ticketRepo.GetBySessionId(dto.Id).Count;
         if (soldCount > 0 && (dto.MovieId != existing.MovieId || dto.Hall != existing.Hall))
             throw new BusinessException($"Bu seansa {soldCount} bilet satılıb");
@@ -85,7 +79,6 @@ public class SessionService
         if (existing is null)
             throw new BusinessException($"{id} nömrəli seans tapılmadı");
 
-        // Q10: Bileti satılmış seans silinə bilməz
         int soldCount = _ticketRepo.GetBySessionId(id).Count;
         if (soldCount > 0)
             throw new BusinessException($"Bu seansa {soldCount} bilet satılıb");
@@ -95,8 +88,10 @@ public class SessionService
 
     private void ValidateSession(SessionDto dto, int? ignoreSessionId)
     {
-        var movie = _movieRepo.GetById(dto.MovieId);
-        if (movie is null)
+        // Filmləri bir dəfə oxuyub Dictionary-də saxlayırıq (N+1 həlli)
+        var movies = _movieRepo.GetAll().ToDictionary(m => m.Id);
+
+        if (!movies.TryGetValue(dto.MovieId, out var movie))
             throw new BusinessException($"{dto.MovieId} nömrəli film tapılmadı");
 
         if (dto.Hall < 1 || dto.Hall > 3)
@@ -113,10 +108,9 @@ public class SessionService
 
         foreach (var other in _sessionRepo.GetAll())
         {
-            if (other.Id == ignoreSessionId) continue;
-            if (other.Hall != dto.Hall) continue;
+            if (other.Id == ignoreSessionId || other.Hall != dto.Hall) continue;
 
-            var otherMovie = _movieRepo.GetById(other.MovieId);
+            movies.TryGetValue(other.MovieId, out var otherMovie);
             int otherDuration = otherMovie?.DurationMinutes ?? 0;
             DateTime otherStart = other.StartTime;
             DateTime otherEnd = otherStart.AddMinutes(otherDuration + CleaningMinutes);
@@ -130,22 +124,35 @@ public class SessionService
         }
     }
 
-    private SessionDto ToDto(Session s)
+    private List<SessionDto> MapSessions(IEnumerable<Session> sessions)
     {
-        var movie = _movieRepo.GetById(s.MovieId);
-        int duration = movie?.DurationMinutes ?? 0;
+        var sessionList = sessions.ToList();
+        if (sessionList.Count == 0) return new List<SessionDto>();
 
-        return new SessionDto
+        // Bütün filmlər və bilet sayları diskdən yalnız 1 dəfə oxunur
+        var movies = _movieRepo.GetAll().ToDictionary(m => m.Id);
+        var ticketCounts = _ticketRepo.GetAll()
+            .GroupBy(t => t.SessionId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        return sessionList.Select(s =>
         {
-            Id = s.Id,
-            MovieId = s.MovieId,
-            MovieTitle = movie?.Title ?? "Naməlum film",
-            MovieAgeLimit = movie?.AgeLimit ?? 0,
-            Hall = s.Hall,
-            StartTime = s.StartTime,
-            EndTime = s.StartTime.AddMinutes(duration + CleaningMinutes),
-            Price = s.Price,
-            SoldCount = _ticketRepo.GetBySessionId(s.Id).Count
-        };
+            movies.TryGetValue(s.MovieId, out var movie);
+            ticketCounts.TryGetValue(s.Id, out int soldCount);
+            return ToDto(s, movie, soldCount);
+        }).ToList();
     }
+
+    private static SessionDto ToDto(Session s, Movie? movie, int soldCount) => new()
+    {
+        Id = s.Id,
+        MovieId = s.MovieId,
+        MovieTitle = movie?.Title ?? "Naməlum film",
+        MovieAgeLimit = movie?.AgeLimit ?? 0,
+        Hall = s.Hall,
+        StartTime = s.StartTime,
+        EndTime = s.StartTime.AddMinutes((movie?.DurationMinutes ?? 0) + CleaningMinutes),
+        Price = s.Price,
+        SoldCount = soldCount
+    };
 }

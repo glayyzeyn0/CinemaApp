@@ -1,4 +1,6 @@
 ﻿using System.Globalization;
+using Spectre.Console;
+using Color = Spectre.Console.Color;
 
 namespace CinemaApp.ConsoleUI.Helpers;
 
@@ -6,7 +8,7 @@ public static class ConsoleHelper
 {
     public static string ReadText(string prompt)
     {
-        Console.Write(prompt);
+        AnsiConsole.Markup($"[cyan]{Markup.Escape(prompt)}[/]");
         return Console.ReadLine()?.Trim() ?? string.Empty;
     }
 
@@ -14,7 +16,7 @@ public static class ConsoleHelper
     {
         while (true)
         {
-            Console.Write(prompt);
+            AnsiConsole.Markup($"[cyan]{Markup.Escape(prompt)}[/]");
             if (int.TryParse(Console.ReadLine(), out int value))
                 return value;
 
@@ -26,7 +28,7 @@ public static class ConsoleHelper
     {
         while (true)
         {
-            Console.Write(prompt);
+            AnsiConsole.Markup($"[cyan]{Markup.Escape(prompt)}[/]");
             string input = (Console.ReadLine() ?? string.Empty).Replace(',', '.');
             if (decimal.TryParse(input, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal value))
                 return value;
@@ -39,7 +41,7 @@ public static class ConsoleHelper
     {
         while (true)
         {
-            Console.Write(prompt);
+            AnsiConsole.Markup($"[cyan]{Markup.Escape(prompt)}[/]");
             string input = Console.ReadLine()?.Trim() ?? string.Empty;
             if (DateTime.TryParseExact(input, "dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dt))
                 return dt;
@@ -50,22 +52,23 @@ public static class ConsoleHelper
 
     public static void WriteError(string message)
     {
-        Console.ForegroundColor = ConsoleColor.Red;
-        Console.WriteLine($"Xəta: {message}");
-        Console.ResetColor();
+        var panel = new Panel($"[bold red]✗ {Markup.Escape(message)}[/]")
+            .Border(BoxBorder.Rounded)
+            .BorderColor(Color.Red);
+        AnsiConsole.Write(panel);
     }
 
     public static void WriteSuccess(string message)
     {
-        Console.ForegroundColor = ConsoleColor.Green;
-        Console.WriteLine(message);
-        Console.ResetColor();
+        var panel = new Panel($"[bold green]✓ {Markup.Escape(message)}[/]")
+            .Border(BoxBorder.Rounded)
+            .BorderColor(Color.Green);
+        AnsiConsole.Write(panel);
     }
 
     public static void WriteHeader(string title)
     {
-        Console.ForegroundColor = ConsoleColor.Yellow;
-        Console.WriteLine($"\n----- {title} -----");
-        Console.ResetColor();
+        AnsiConsole.WriteLine();
+        AnsiConsole.Write(new Rule($"[bold yellow]{Markup.Escape(title)}[/]").RuleStyle("yellow dim"));
     }
 }

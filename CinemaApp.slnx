@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="CinemaApp.BLL/CinemaApp.BLL.csproj" />
   <Project Path="CinemaApp.DAL/CinemaApp.DAL.csproj" />
+  <Project Path="CinemaApp.DesktopUI/CinemaApp.DesktopUI.csproj" />
   <Project Path="CinemaTicketApp/CinemaApp.ConsoleUI.csproj" />
 </Solution>

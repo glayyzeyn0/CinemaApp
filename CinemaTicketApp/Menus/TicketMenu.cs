@@ -1,7 +1,9 @@
-﻿using CinemaApp.BLL.Exceptions;
+﻿using System.Text;
+using CinemaApp.BLL.Exceptions;
 using CinemaApp.BLL.Services;
 using CinemaApp.ConsoleUI.Helpers;
 using Spectre.Console;
+using Color = Spectre.Console.Color;
 
 namespace CinemaApp.ConsoleUI.Menus;
 
@@ -150,37 +152,32 @@ public class TicketMenu
         var soldTickets = _ticketService.GetBySessionId(sessionId);
         var soldSet = soldTickets.Select(t => (t.Row, t.Seat)).ToHashSet();
 
-        Console.WriteLine(
-            $"\n{session.MovieTitle} | Zal {session.Hall} | {session.StartTime:dd.MM.yyyy HH:mm} | {session.Price:F2} AZN | {session.MovieAgeLimit}+\n");
-
-        Console.ForegroundColor = ConsoleColor.Yellow;
-        Console.WriteLine("            ====== EKRAN ======");
-        Console.ResetColor();
-        Console.WriteLine("       1  2  3  4  5  6  7  8");
+        var sb = new StringBuilder();
+        sb.AppendLine("[bold yellow]           ════════ EKRAN ════════[/]");
+        sb.AppendLine("[grey]        1  2  3  4  5  6  7  8[/]");
 
         for (int row = 1; row <= 5; row++)
         {
-            Console.Write($"  {row}   ");
+            sb.Append($"  [bold cyan]S{row}[/]   ");
             for (int seat = 1; seat <= 8; seat++)
             {
-                if (soldSet.Contains((row, seat)))
-                {
-                    Console.ForegroundColor = ConsoleColor.Red;
-                    Console.Write("[X]");
-                    Console.ResetColor();
-                }
-                else
-                {
-                    Console.Write("[ ]");
-                }
+                sb.Append(soldSet.Contains((row, seat))
+                    ? "[bold red][[X]][/]"
+                    : "[green][[ ]][/]");
             }
-            Console.WriteLine();
+            sb.AppendLine();
         }
 
         int freeSeats = 40 - soldSet.Count;
-        Console.ForegroundColor = ConsoleColor.DarkGray;
-        Console.WriteLine($"  [ ] boş   [X] satılıb   Boş yer: {freeSeats}");
-        Console.ResetColor();
+        sb.Append($"\n  [green][[ ]][/] boş   [red][[X]][/] satılıb   [bold yellow]Boş yer: {freeSeats}/40[/]");
+
+        var panel = new Panel(sb.ToString())
+            .Header($"[bold white] {Markup.Escape(session.MovieTitle)} | Zal {session.Hall} | {session.StartTime:dd.MM.yyyy HH:mm} | {session.Price:F2} AZN | {session.MovieAgeLimit}+ [/]")
+            .Border(BoxBorder.Double)
+            .BorderColor(Color.Gold1)
+            .Padding(1, 1);
+
+        AnsiConsole.Write(panel);
         return true;
     }
 }

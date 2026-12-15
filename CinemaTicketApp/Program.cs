@@ -1,10 +1,9 @@
-﻿using CinemaApp.BLL;
+﻿using System.Text;
+using CinemaApp.BLL;
 using CinemaApp.BLL.Services;
 using CinemaApp.ConsoleUI.Menus;
 using Spectre.Console;
 using Color = Spectre.Console.Color;
-using System.Drawing;
-using System.Text;
 
 Console.OutputEncoding = Encoding.UTF8;
 Console.InputEncoding = Encoding.UTF8;
@@ -24,11 +23,36 @@ var reportMenu = new ReportMenu(reportService);
 while (true)
 {
     AnsiConsole.Clear();
-    AnsiConsole.Write(new FigletText("CinemaApp").Color(Color.MediumPurple1));
+    AnsiConsole.Write(new FigletText("CinemaApp").Centered().Color(Color.Red));
+
+    // Canlı statistika paneli
+    var moviesCount = movieService.GetAll().Count;
+    var sessionsCount = sessionService.GetAll().Count;
+    var revenues = reportService.GetMovieRevenues();
+    var totalTickets = revenues.Sum(r => r.TicketCount);
+    var totalRevenue = revenues.Sum(r => r.TotalRevenue);
+
+    var stats = new Table()
+        .Border(TableBorder.Rounded)
+        .BorderColor(Color.Grey);
+
+    stats.AddColumn(new TableColumn("[grey]Filmlər[/]").Centered());
+    stats.AddColumn(new TableColumn("[grey]Seanslar[/]").Centered());
+    stats.AddColumn(new TableColumn("[grey]Satılmış bilet[/]").Centered());
+    stats.AddColumn(new TableColumn("[grey]Ümumi gəlir[/]").Centered());
+    stats.AddRow(
+        $"[bold cyan]{moviesCount}[/]",
+        $"[bold yellow]{sessionsCount}[/]",
+        $"[bold green]{totalTickets}[/]",
+        $"[bold gold1]{totalRevenue:F2} AZN[/]");
+
+    AnsiConsole.Write(Align.Center(stats));
+    AnsiConsole.WriteLine();
 
     string choice = AnsiConsole.Prompt(
         new SelectionPrompt<string>()
-            .Title("[yellow]Nə etmək istəyirsiniz?[/] [grey](Oxlarla seç, Enter bas)[/]")
+            .Title("[bold yellow]Əsas Menyu[/] [grey](Oxlarla seç, Enter bas)[/]")
+            .HighlightStyle(new Style(Color.Black, Color.Gold1, Decoration.Bold))
             .AddChoices("Bilet kassası", "Filmlər", "Seanslar", "Hesabatlar", "Çıxış"));
 
     switch (choice)

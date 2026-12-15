@@ -1,50 +1,25 @@
-﻿using System.Text;
+﻿using System.Globalization;
 using CinemaApp.DAL.Models;
 
 namespace CinemaApp.DAL.Repositories;
 
 public class FileMovieRepository : IMovieRepository
 {
-    private readonly string _filePath;
+    private readonly string _filePath = FileStorageHelper.GetFilePath("movies.txt");
 
-    public FileMovieRepository()
-    {
-        string folder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            "CinemaApp");
-        Directory.CreateDirectory(folder);
-        _filePath = Path.Combine(folder, "movies.txt");
-    }
-
-    public List<Movie> GetAll()
-    {
-        if (!File.Exists(_filePath))
-            return new List<Movie>();
-
-        var result = new List<Movie>();
-        foreach (var line in File.ReadAllLines(_filePath, Encoding.UTF8))
-        {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-            var parts = line.Split('|');
-            if (parts.Length < 5) continue;
-
-            result.Add(new Movie
+    public List<Movie> GetAll() =>
+        FileStorageHelper.ReadRows(_filePath, 5)
+            .Select(p => new Movie
             {
-                Id = int.Parse(parts[0]),
-                Title = parts[1],
-                Genre = parts[2],
-                DurationMinutes = int.Parse(parts[3]),
-                AgeLimit = int.Parse(parts[4])
-            });
-        }
+                Id = int.Parse(p[0], CultureInfo.InvariantCulture),
+                Title = p[1],
+                Genre = p[2],
+                DurationMinutes = int.Parse(p[3], CultureInfo.InvariantCulture),
+                AgeLimit = int.Parse(p[4], CultureInfo.InvariantCulture)
+            })
+            .ToList();
 
-        return result;
-    }
-
-    public Movie? GetById(int id)
-    {
-        return GetAll().FirstOrDefault(m => m.Id == id);
-    }
+    public Movie? GetById(int id) => GetAll().FirstOrDefault(m => m.Id == id);
 
     public void Add(Movie movie)
     {
@@ -74,10 +49,7 @@ public class FileMovieRepository : IMovieRepository
         SaveAll(movies);
     }
 
-    private void SaveAll(List<Movie> movies)
-    {
-        var lines = movies.Select(m =>
-            $"{m.Id}|{m.Title}|{m.Genre}|{m.DurationMinutes}|{m.AgeLimit}");
-        File.WriteAllLines(_filePath, lines, Encoding.UTF8);
-    }
+    private void SaveAll(List<Movie> movies) =>
+        FileStorageHelper.WriteLines(_filePath,
+            movies.Select(m => $"{m.Id}|{m.Title}|{m.Genre}|{m.DurationMinutes}|{m.AgeLimit}"));
 }
