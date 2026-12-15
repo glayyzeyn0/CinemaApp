@@ -74,6 +74,10 @@ public class TicketMenu
         int seat = ConsoleHelper.ReadInt("Yer (1-8): ");
         string customerName = ConsoleHelper.ReadText("Müştərinin adı: ");
         int customerAge = ConsoleHelper.ReadInt("Müştərinin yaşı: ");
+        bool isStudent = ConsoleHelper.ReadText("Tələbədir? (b/x): ")
+            .Equals("b", StringComparison.OrdinalIgnoreCase);
+
+        var ticket = _ticketService.Sell(sessionId, row, seat, customerName, customerAge, isStudent);
 
         var ticket = _ticketService.Sell(sessionId, row, seat, customerName, customerAge);
 

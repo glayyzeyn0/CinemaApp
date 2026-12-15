@@ -18,6 +18,12 @@ public class TicketService
         _movieRepo = RepositoryFactory.CreateMovieRepository(storageType);
     }
 
+    public static bool IsStudentDiscountEligible(DateTime sessionStartTime)
+    {
+        bool isWeekday = sessionStartTime.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
+        return isWeekday && sessionStartTime.Hour < 17;
+    }
+
     public TicketDto? GetById(int id)
     {
         var ticket = _ticketRepo.GetById(id);
@@ -43,7 +49,7 @@ public class TicketService
             .ToList();
     }
 
-    public TicketDto Sell(int sessionId, int row, int seat, string customerName, int customerAge)
+    public TicketDto Sell(int sessionId, int row, int seat, string customerName, int customerAge, bool isStudent = false)
     {
         var session = _sessionRepo.GetById(sessionId);
         if (session is null)
@@ -73,13 +79,18 @@ public class TicketService
         if (customerName.Contains('|'))
             throw new BusinessException("Müştərinin adında '|' simvolu ola bilməz");
 
+        // Bonus: Həftə içi saat 17:00-dan əvvəlki seanslara 20% tələbə endirimi
+        decimal finalPrice = session.Price;
+        if (isStudent && IsStudentDiscountEligible(session.StartTime))
+            finalPrice = Math.Round(session.Price * 0.80m, 2);
+
         var ticket = new Ticket
         {
             SessionId = sessionId,
             Row = row,
             Seat = seat,
             CustomerName = customerName.Trim(),
-            Price = session.Price,
+            Price = finalPrice,
             SoldAt = DateTime.Now
         };
 

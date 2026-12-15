@@ -6,7 +6,7 @@ namespace CinemaApp.DesktopUI.Tabs;
 
 public class TicketsTab : UserControl
 {
-    private record SessionOption(int Id, decimal Price, string Display);
+    private record SessionOption(int Id, decimal Price, DateTime StartTime, string Display);
 
     private readonly TicketService _ticketService;
     private readonly SessionService _sessionService;
@@ -16,6 +16,7 @@ public class TicketsTab : UserControl
     private readonly Label _lblSelectedSeat = new();
     private readonly TextBox _txtCustomerName = new();
     private readonly TextBox _txtCustomerAge = new();
+    private readonly CheckBox _chkStudent = new();
     private readonly DataGridView _gridTickets = new();
 
     private HashSet<(int Row, int Seat)> _soldSeats = new();
@@ -33,7 +34,6 @@ public class TicketsTab : UserControl
 
     private void BuildUi()
     {
-        // Yuxarı: seans seçimi (TableLayoutPanel — üst-üstə düşmür)
         var topPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
@@ -66,7 +66,6 @@ public class TicketsTab : UserControl
         topPanel.Controls.Add(_cmbSession, 1, 0);
         topPanel.Controls.Add(_lblInfo, 2, 0);
 
-        // Sağ tərəf: tam avtomatik TableLayoutPanel (heç vaxt üst-üstə düşmür)
         var rightPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Right,
@@ -90,17 +89,17 @@ public class TicketsTab : UserControl
         _lblSelectedSeat.Margin = new Padding(0, 0, 0, 10);
         _lblSelectedSeat.Text = "Seçilmiş yerlər: (xəritədən 1 və ya bir neçə yer seçin)";
 
-        // Müştəri adı + Yaş sətiri
         var inputGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             AutoSize = true,
             ColumnCount = 2,
-            RowCount = 2,
+            RowCount = 3,
             Margin = new Padding(0, 0, 0, 8)
         };
         inputGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 68));
         inputGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
+        inputGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         inputGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         inputGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
@@ -115,8 +114,15 @@ public class TicketsTab : UserControl
         _txtCustomerAge.PlaceholderText = "məs: 19";
         _txtCustomerAge.Margin = new Padding(8, 0, 0, 0);
 
+        _chkStudent.Text = "Tələbə (həftəiçi 17:00-dan əvvəl -20%)";
+        _chkStudent.AutoSize = true;
+        _chkStudent.Margin = new Padding(0, 8, 0, 0);
+        _chkStudent.CheckedChanged += (_, _) => UpdateSelectedSeatsLabel();
+
         inputGrid.Controls.Add(_txtCustomerName, 0, 1);
         inputGrid.Controls.Add(_txtCustomerAge, 1, 1);
+        inputGrid.Controls.Add(_chkStudent, 0, 2);
+        inputGrid.SetColumnSpan(_chkStudent, 2);
 
         var btnSell = new Button
         {
@@ -168,7 +174,6 @@ public class TicketsTab : UserControl
         rightPanel.Controls.Add(_gridTickets, 0, 4);
         rightPanel.Controls.Add(btnRefund, 0, 5);
 
-        // Sol/Mərkəz: Zal və 5x8 oturacaq xəritəsi (TableLayoutPanel)
         var hallPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -266,6 +271,7 @@ public class TicketsTab : UserControl
         var options = sessions.Select(s => new SessionOption(
             s.Id,
             s.Price,
+            s.StartTime,
             $"#{s.Id} | {s.MovieTitle} | Zal {s.Hall} | {s.StartTime:dd.MM.yyyy HH:mm} | {s.Price:F2} AZN | {s.MovieAgeLimit}+"
         )).ToList();
 
@@ -336,10 +342,21 @@ public class TicketsTab : UserControl
             .ThenBy(s => s.Seat)
             .Select(s => $"S{s.Row}-Y{s.Seat}");
 
-        decimal unitPrice = (_cmbSession.SelectedItem as SessionOption)?.Price ?? 0;
-        decimal total = unitPrice * _selectedSeats.Count;
+        decimal unitPrice = 0;
+        bool discounted = false;
+        if (_cmbSession.SelectedItem is SessionOption item)
+        {
+            unitPrice = item.Price;
+            if (_chkStudent.Checked && TicketService.IsStudentDiscountEligible(item.StartTime))
+            {
+                unitPrice = Math.Round(item.Price * 0.80m, 2);
+                discounted = true;
+            }
+        }
 
-        _lblSelectedSeat.Text = $"Seçilmiş ({_selectedSeats.Count} yer): {string.Join(", ", ordered)}  |  Cəmi: {total:F2} AZN";
+        decimal total = unitPrice * _selectedSeats.Count;
+        string tag = discounted ? " (-20% tələbə)" : "";
+        _lblSelectedSeat.Text = $"Seçilmiş ({_selectedSeats.Count} yer): {string.Join(", ", ordered)}  |  Cəmi: {total:F2} AZN{tag}";
     }
 
     private void PaintSeats()
@@ -387,12 +404,13 @@ public class TicketsTab : UserControl
 
         foreach (var (row, seat) in seatsToSell)
         {
-            var ticket = _ticketService.Sell(item.Id, row, seat, _txtCustomerName.Text, age);
+            var ticket = _ticketService.Sell(item.Id, row, seat, _txtCustomerName.Text, age, _chkStudent.Checked);
             soldList.Add(ticket);
         }
 
         _txtCustomerName.Clear();
         _txtCustomerAge.Clear();
+        _chkStudent.Checked = false;
         LoadSelectedSession();
 
         string seatNames = string.Join(", ", soldList.Select(t => $"#{t.Id} (S{t.Row}-Y{t.Seat})"));
