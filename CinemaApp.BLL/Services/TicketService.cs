@@ -20,8 +20,7 @@ public class TicketService
 
     public static bool IsStudentDiscountEligible(DateTime sessionStartTime)
     {
-        bool isWeekday = sessionStartTime.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
-        return isWeekday && sessionStartTime.Hour < 17;
+        return sessionStartTime.Hour >= 17;
     }
 
     public TicketDto? GetById(int id)
@@ -83,8 +82,8 @@ public class TicketService
         decimal finalPrice = session.Price;
         if (isStudent && IsStudentDiscountEligible(session.StartTime))
             finalPrice = Math.Round(session.Price * 0.80m, 2);
-
-        var ticket = new Ticket
+      
+    var ticket = new Ticket
         {
             SessionId = sessionId,
             Row = row,

@@ -79,7 +79,6 @@ public class TicketMenu
 
         var ticket = _ticketService.Sell(sessionId, row, seat, customerName, customerAge, isStudent);
 
-        var ticket = _ticketService.Sell(sessionId, row, seat, customerName, customerAge);
 
         ConsoleHelper.WriteSuccess(
             $"Bilet satıldı: #{ticket.Id} | {ticket.MovieTitle} | {ticket.SessionStartTime:dd.MM.yyyy HH:mm}\n" +
